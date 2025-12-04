@@ -7,6 +7,7 @@ import type { Database } from "@/types/supabase";
 /**
  * 輔助函數：
  * 獲取 public."User" 表中的數字 ID (bigint)。
+ * If user doesn't exist in User table, create them automatically.
  */
 async function getPublicUserId(supabase: SupabaseClient<Database>): Promise<number> {
   const {
@@ -22,7 +23,7 @@ async function getPublicUserId(supabase: SupabaseClient<Database>): Promise<numb
     throw new Error("Authenticated user does not have an email.");
   }
 
-  // 【修正】: 不使用 .single()，改用 .limit(1)
+  // Try to find existing user
   const { data: publicUsers, error: profileError } = await supabase
     .from("User")
     .select("id")
@@ -34,12 +35,29 @@ async function getPublicUserId(supabase: SupabaseClient<Database>): Promise<numb
     throw new Error("Error fetching user profile.");
   }
 
-  if (!publicUsers || publicUsers.length === 0) {
-    throw new Error("Public user profile not found.");
+  // If user exists, return their ID
+  if (publicUsers && publicUsers.length > 0) {
+    return publicUsers[0].id;
   }
 
-  const publicUser = publicUsers[0];
-  return publicUser.id;
+  // User doesn't exist in User table, create them
+  console.log("User not found in User table, creating record for:", authUser.email);
+  const { data: newUser, error: insertError } = await supabase
+    .from("User")
+    .insert({
+      email: authUser.email,
+      username: authUser.email.split('@')[0], // Use email prefix as default username
+      password_hash: '' // Supabase auth handles password
+    })
+    .select("id")
+    .single();
+
+  if (insertError || !newUser) {
+    console.error("Error creating user profile:", insertError?.message);
+    throw new Error("Failed to create user profile.");
+  }
+
+  return newUser.id;
 }
 
 /**

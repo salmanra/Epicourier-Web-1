@@ -42,42 +42,32 @@ export async function signup(formData: { email?: string; password?: string; user
   }
 
   try {
-    // Get the newly created user
-    const { data: dbGetData, error: dbGetError } = await supabase
+    // Insert the user into the User table
+    const { data: insertData, error: insertError } = await supabase
       .from('User')
+      .insert({
+        email: form_data.email,
+        username: formData?.username as string,
+        password_hash: '' // Supabase auth handles password, this field can be empty
+      })
       .select()
-      .eq('email', form_data.email)
-      .maybeSingle();
+      .single();
 
-    if (dbGetError || !dbGetData) {
-      return { 
-        error: { 
-          message: 'Account created but failed to set username. Please try signing in and updating your profile.' 
-        } 
-      };
-    }
-
-    // Update the username
-    const { error: updateUserError } = await supabase
-      .from('User')
-      .update({ username: formData?.username as string })
-      .eq('id', dbGetData.id);
-
-    if (updateUserError) {
-      return { 
-        error: { 
-          message: 'Account created but failed to set username. Please try signing in and updating your profile.'
-        } 
+    if (insertError) {
+      return {
+        error: {
+          message: 'Failed to create user profile. Please try again.'
+        }
       };
     }
 
     revalidatePath('/', 'layout')
     return { success: true };
   } catch (error) {
-    return { 
-      error: { 
+    return {
+      error: {
         message: 'An unexpected error occurred. Please try again.'
-      } 
+      }
     };
   }
 }
